@@ -5,6 +5,9 @@ Node.js API, a background worker, a kiosk agent, and shared TypeScript code.
 The default configuration runs locally with demo providers and SQLite; live
 payment, SMS, AI, cloud storage, and physical kiosk hardware require separate
 credentials and setup.
+  ## Homepage Preview
+
+![PrintNova AI Homepage](screenshots/homepage.png)
 
 ## Project layout
 
