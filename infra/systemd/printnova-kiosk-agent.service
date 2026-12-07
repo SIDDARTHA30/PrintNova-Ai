@@ -1,0 +1,23 @@
+[Unit]
+Description=PrintNova AI Physical Kiosk Hardware Agent Daemon
+After=network.target cups.service sane-daemon.service
+Wants=cups.service
+
+[Service]
+Type=simple
+User=kiosk
+WorkingDirectory=/opt/printnova/services/kiosk-agent
+ExecStart=/usr/bin/node /opt/printnova/services/kiosk-agent/dist/index.js
+Restart=always
+RestartSec=5s
+Environment=NODE_ENV=production
+EnvironmentFile=/etc/printnova/kiosk-agent.env
+
+# Security Hardening
+ProtectSystem=full
+ProtectHome=true
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

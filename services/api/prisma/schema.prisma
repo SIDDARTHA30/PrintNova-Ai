@@ -1,0 +1,561 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id              String         @id @default(uuid())
+  phone           String         @unique
+  name            String?
+  email           String?
+  role            String         @default("USER") // USER, ADMIN, SUPER_ADMIN
+  isBlocked       Boolean        @default(false)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  sessions        UserSession[]
+  otpRequests     OtpRequest[]
+  devices         Device[]
+  files           FileItem[]
+  printJobs       PrintJob[]
+  printBatches    PrintBatch[]
+  aiGenerations   AiGeneration[]
+  offerRedemptions OfferRedemption[]
+  notifications   Notification[]
+  activityLogs    ActivityLog[]
+  auditLogs       AuditLog[]
+  securityEvents  SecurityEvent[]
+  kioskSessions   KioskSession[]
+  scanJobs        ScanJob[]
+
+  @@map("users")
+}
+
+model UserSession {
+  id           String   @id @default(uuid())
+  userId       String
+  token        String   @unique
+  refreshToken String   @unique
+  ipAddress    String?
+  userAgent    String?
+  deviceId     String?
+  isActive     Boolean  @default(true)
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_sessions")
+}
+
+model OtpRequest {
+  id          String   @id @default(uuid())
+  phone       String
+  otpHash     String
+  attempts    Int      @default(0)
+  isVerified  Boolean  @default(false)
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+
+  userId      String?
+  user        User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@map("otp_requests")
+}
+
+model Device {
+  id          String   @id @default(uuid())
+  userId      String
+  deviceName  String
+  platform    String
+  browser     String
+  ipAddress   String
+  lastSeen    DateTime @default(now())
+  createdAt   DateTime @default(now())
+
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("devices")
+}
+
+model Branch {
+  id        String   @id @default(uuid())
+  name      String
+  city      String
+  address   String
+  pincode   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  kiosks    Kiosk[]
+
+  @@map("branches")
+}
+
+model Kiosk {
+  id                String   @id @default(uuid())
+  code              String   @unique // e.g. KIOSK-HYD-001
+  name              String
+  secretKey         String   @default(uuid())
+  branchId          String
+  status            String   @default("AVAILABLE") // AVAILABLE, CONNECTING, USER_SESSION, CONFIGURING, PRINTING, SCANNING, ERROR, MAINTENANCE, OFFLINE
+  printerStatus     String   @default("READY") // READY, PAPER_JAM, LOW_PAPER, ERROR, OFFLINE
+  scannerStatus     String   @default("READY") // READY, BUSY, ERROR, OFFLINE
+  paperLevelPercent Int      @default(100)
+  inkLevelPercent   Int      @default(100)
+  lastHeartbeat     DateTime @default(now())
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  branch            Branch         @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  sessions          KioskSession[]
+  printJobs         PrintJob[]
+  printSessions     PrintSession[]
+  scanJobs          ScanJob[]
+  agents            KioskAgent[]
+  telemetries       KioskTelemetry[]
+  commands          KioskCommand[]
+
+  @@map("kiosks")
+}
+
+model KioskAgent {
+  id              String   @id @default(uuid())
+  agentId         String   @unique
+  kioskId         String
+  secretHash      String
+  status          String   @default("ONLINE")
+  lastHeartbeatAt DateTime @default(now())
+  ipAddress       String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  kiosk           Kiosk    @relation(fields: [kioskId], references: [id], onDelete: Cascade)
+  telemetries     KioskTelemetry[]
+  commands        KioskCommand[]
+
+  @@map("kiosk_agents")
+}
+
+model KioskTelemetry {
+  id                  String   @id @default(uuid())
+  kioskId             String
+  agentId             String?
+  connectivityStatus  String   @default("ONLINE")
+  operationalStatus   String   @default("AVAILABLE")
+  printerStatus       String   @default("READY")
+  scannerStatus       String   @default("READY")
+  paperLevelPercent   Int      @default(100)
+  inkLevelPercent     Int      @default(100)
+  cpuUsagePercent     Float    @default(5.0)
+  createdAt           DateTime @default(now())
+
+  kiosk               Kiosk       @relation(fields: [kioskId], references: [id], onDelete: Cascade)
+  agent               KioskAgent? @relation(fields: [agentId], references: [id], onDelete: SetNull)
+
+  @@map("kiosk_telemetry")
+}
+
+model KioskCommand {
+  id          String   @id @default(uuid())
+  kioskId     String
+  agentId     String?
+  commandType String   // PRINT, SCAN, REBOOT, CANCEL
+  payload     String?
+  status      String   @default("PENDING") // PENDING, SENT, ACKNOWLEDGED, FAILED
+  createdAt   DateTime @default(now())
+
+  kiosk       Kiosk       @relation(fields: [kioskId], references: [id], onDelete: Cascade)
+  agent       KioskAgent? @relation(fields: [agentId], references: [id], onDelete: SetNull)
+  executions  KioskCommandExecution[]
+
+  @@map("kiosk_commands")
+}
+
+model KioskCommandExecution {
+  id              String   @id @default(uuid())
+  commandId       String
+  agentId         String
+  status          String   @default("SUCCESS")
+  executionTimeMs Int      @default(0)
+  output          String?
+  executedAt      DateTime @default(now())
+
+  command         KioskCommand @relation(fields: [commandId], references: [id], onDelete: Cascade)
+
+  @@map("kiosk_command_executions")
+}
+
+model KioskSession {
+  id               String   @id @default(uuid())
+  kioskId          String
+  userId           String?
+  sessionToken     String   @unique // e.g. KS_8F92A1...
+  sessionCode      String   @unique // 6-char short code like KS-055F
+  nonce            String   @default(uuid())
+  connectionMethod String?  // MOBILE_QR, WEB_SESSION_CODE, PHYSICAL_KIOSK
+  deviceId         String?
+  qrPayload        String?
+  status           String   @default("AVAILABLE") // AVAILABLE, CONNECTING, USER_SESSION, CONFIGURING, PAYMENT_PENDING, PRINT_AUTHORIZED, PRINTING, SCANNING, COMPLETED, CLEANUP, ERROR, MAINTENANCE, OFFLINE, EXPIRED, CANCELLED
+  lastActivityAt   DateTime @default(now())
+  expiresAt        DateTime
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  kiosk            Kiosk      @relation(fields: [kioskId], references: [id], onDelete: Cascade)
+  user             User?      @relation(fields: [userId], references: [id], onDelete: SetNull)
+  printJobs        PrintJob[]
+  scanJobs         ScanJob[]
+
+  @@index([kioskId, userId, status])
+  @@map("kiosk_sessions")
+}
+
+model FileItem {
+  id           String   @id @default(uuid())
+  userId       String
+  originalName String
+  storedName   String
+  mimeType     String
+  fileSize     Int
+  pageCount    Int      @default(1)
+  storagePath  String
+  isDeleted    Boolean  @default(false)
+  deletedAt    DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  versions     FileVersion[]
+  jobItems     PrintJobItem[]
+
+  @@map("files")
+}
+
+model FileVersion {
+  id        String   @id @default(uuid())
+  fileId    String
+  version   Int      @default(1)
+  path      String
+  createdAt DateTime @default(now())
+
+  file      FileItem @relation(fields: [fileId], references: [id], onDelete: Cascade)
+
+  @@map("file_versions")
+}
+
+model ScanJob {
+  id             String   @id @default(uuid())
+  kioskSessionId String
+  userId         String
+  kioskId        String
+  status         String   @default("SCANNING") // SCANNING, PREVIEW, COMPLETED, DISCARDED
+  totalPages     Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  kioskSession   KioskSession @relation(fields: [kioskSessionId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kiosk          Kiosk        @relation(fields: [kioskId], references: [id], onDelete: Cascade)
+  pages          ScanPage[]
+
+  @@map("scan_jobs")
+}
+
+model ScanPage {
+  id          String   @id @default(uuid())
+  scanJobId   String
+  pageNumber  Int
+  mimeType    String   @default("image/png")
+  storagePath String
+  rotation    Int      @default(0)
+  createdAt   DateTime @default(now())
+
+  scanJob     ScanJob  @relation(fields: [scanJobId], references: [id], onDelete: Cascade)
+
+  @@map("scan_pages")
+}
+
+model PrintBatch {
+  id          String   @id @default(uuid())
+  userId      String
+  batchCode   String   @unique
+  totalItems  Int      @default(0)
+  totalAmount Float    @default(0)
+  status      String   @default("CREATED")
+  createdAt   DateTime @default(now())
+
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  printJobs   PrintJob[]
+
+  @@map("print_batches")
+}
+
+model PrintJob {
+  id                       String   @id @default(uuid())
+  jobCode                  String   @unique
+  userId                   String
+  kioskId                  String
+  kioskSessionId           String?
+  batchId                  String?
+  pickupPin                String
+  printAuthorizationToken  String?  @unique
+  securityNonce            String?  @default(uuid())
+  idempotencyKey           String?  @unique
+  status                   String   @default("CREATED") // CREATED, PENDING_PAYMENT, PAID, PRINT_AUTHORIZED, PRINTING, COMPLETED, FAILED, CANCELLED, EXPIRED, DELETED
+  totalFiles               Int      @default(1)
+  totalSourcePages         Int      @default(1)
+  totalPrintedPages        Int      @default(1)
+  amount                   Float
+  discountAmount           Float    @default(0)
+  finalAmount              Float
+  appliedOfferCode         String?
+  isDeletedContent         Boolean  @default(false)
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+  completedAt              DateTime?
+
+  user                     User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kiosk                    Kiosk          @relation(fields: [kioskId], references: [id], onDelete: Cascade)
+  kioskSession             KioskSession?  @relation(fields: [kioskSessionId], references: [id], onDelete: SetNull)
+  batch                    PrintBatch?    @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  items                    PrintJobItem[]
+  payments                 Payment[]
+  sessions                 PrintSession[]
+
+  @@index([kioskId, userId, status])
+  @@map("print_jobs")
+}
+
+model PrintJobItem {
+  id          String   @id @default(uuid())
+  printJobId  String
+  fileId      String?
+  fileName    String
+  pageCount   Int      @default(1)
+  copies      Int      @default(1)
+  colorMode   String   @default("BW") // BW, COLOUR
+  isDuplex    Boolean  @default(false)
+  paperSize   String   @default("A4") // A4, A3, LEGAL
+  orientation String   @default("PORTRAIT") // PORTRAIT, LANDSCAPE
+  pageRange   String?
+  subtotal    Float
+  createdAt   DateTime @default(now())
+
+  printJob    PrintJob  @relation(fields: [printJobId], references: [id], onDelete: Cascade)
+  file        FileItem? @relation(fields: [fileId], references: [id], onDelete: SetNull)
+
+  @@map("print_job_items")
+}
+
+model PrintSession {
+  id         String   @id @default(uuid())
+  printJobId String
+  kioskId    String
+  state      String   @default("AUTHENTICATED")
+  startedAt  DateTime @default(now())
+  endedAt    DateTime?
+
+  printJob   PrintJob @relation(fields: [printJobId], references: [id], onDelete: Cascade)
+  kiosk      Kiosk    @relation(fields: [kioskId], references: [id], onDelete: Cascade)
+
+  @@map("print_sessions")
+}
+
+model Payment {
+  id              String   @id @default(uuid())
+  printJobId      String
+  providerId      String
+  transactionId   String   @unique
+  amount          Float
+  status          String   @default("CREATED") // CREATED, PENDING, SUCCESS, FAILED, REFUNDED
+  paymentMethod   String   @default("UPI")
+  paymentSignature String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  printJob        PrintJob             @relation(fields: [printJobId], references: [id], onDelete: Cascade)
+  transactions    PaymentTransaction[]
+
+  @@map("payments")
+}
+
+model PaymentTransaction {
+  id         String   @id @default(uuid())
+  paymentId  String
+  type       String   @default("AUTHORIZE")
+  rawResponse String?
+  createdAt  DateTime @default(now())
+
+  payment    Payment  @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@map("payment_transactions")
+}
+
+model AiGeneration {
+  id             String   @id @default(uuid())
+  userId         String
+  prompt         String
+  improvedPrompt String?
+  qualityScore   Int?
+  schoolCategory String?
+  schoolMode     Boolean  @default(false)
+  aspectRatio    String   @default("1:1")
+  requestedCount Int      @default(1)
+  status         String   @default("GENERATED")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user           User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  images         AiImage[]
+  prompts        AiPrompt[]
+
+  @@map("ai_generations")
+}
+
+model AiImage {
+  id             String   @id @default(uuid())
+  generationId   String
+  imageUrl       String
+  storagePath    String?
+  isSelected     Boolean  @default(false)
+  isDeleted      Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  generation     AiGeneration @relation(fields: [generationId], references: [id], onDelete: Cascade)
+
+  @@map("ai_images")
+}
+
+model AiPrompt {
+  id           String   @id @default(uuid())
+  generationId String
+  rawPrompt    String
+  action       String?
+  createdAt    DateTime @default(now())
+
+  generation   AiGeneration @relation(fields: [generationId], references: [id], onDelete: Cascade)
+
+  @@map("ai_prompts")
+}
+
+model Offer {
+  id            String   @id @default(uuid())
+  code          String   @unique
+  name          String
+  description   String
+  discountType  String   @default("PERCENTAGE") // PERCENTAGE, FLAT
+  discountValue Float
+  minAmount     Float    @default(0)
+  maxDiscount   Float?
+  startDate     DateTime @default(now())
+  endDate       DateTime
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  redemptions   OfferRedemption[]
+
+  @@map("offers")
+}
+
+model OfferRedemption {
+  id          String   @id @default(uuid())
+  offerId     String
+  userId      String
+  amountSaved Float
+  redeemedAt  DateTime @default(now())
+
+  offer       Offer    @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("offer_redemptions")
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  title     String
+  message   String
+  type      String   @default("INFO") // INFO, SUCCESS, WARNING, ALERT
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notifications")
+}
+
+model ActivityLog {
+  id        String   @id @default(uuid())
+  userId    String
+  action    String
+  details   String?
+  ipAddress String?
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("activity_logs")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  actorId    String
+  actorRole  String
+  action     String
+  resource   String
+  resourceId String?
+  metadata   String?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  actor      User     @relation(fields: [actorId], references: [id], onDelete: Cascade)
+
+  @@map("audit_logs")
+}
+
+model SecurityEvent {
+  id          String   @id @default(uuid())
+  userId      String?
+  eventType   String
+  severity    String   @default("MEDIUM")
+  description String
+  ipAddress   String?
+  createdAt   DateTime @default(now())
+
+  user        User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@map("security_events")
+}
+
+model PricingRule {
+  id                    String   @id @default(uuid())
+  colorMode             String   // BW, COLOUR
+  paperSize             String   // A4, A3, LEGAL
+  basePricePerPage      Float
+  duplexDiscountPercent Float    @default(10.0)
+  tier1Limit            Int      @default(50)
+  tier1Price            Float
+  tier2Limit            Int      @default(100)
+  tier2Price            Float
+  tier3Price            Float
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@map("pricing_rules")
+}
+
+model SystemSetting {
+  id        String   @id @default(uuid())
+  key       String   @unique
+  value     String
+  updatedAt DateTime @updatedAt
+
+  @@map("system_settings")
+}

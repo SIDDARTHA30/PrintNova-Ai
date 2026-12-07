@@ -1,0 +1,36 @@
+# Node dependencies
+node_modules/
+
+# Build outputs
+dist/
+build/
+.next/
+out/
+coverage/
+.vite/
+.turbo/
+*.tsbuildinfo
+
+# Environment files
+.env
+.env.*
+!.env.example
+!**/.env.example
+
+# Database & Upload storage
+*.db
+*.db-journal
+/services/api/prisma/dev.db
+/services/api/uploads/
+/uploads/
+/services/kiosk-agent/data/
+/tmp/
+
+# Logs and local tooling
+*.log
+.eslintcache
+.stylelintcache
+
+# Operating system
+.DS_Store
+Thumbs.db
